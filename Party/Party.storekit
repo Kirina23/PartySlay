@@ -1,0 +1,91 @@
+{
+  "identifier": "BF16F1F373CFF7220384173D",
+  "nonRenewingSubscriptions": [],
+  "products": [],
+  "settings": {
+    "_storefront": "USA"
+  },
+  "subscriptionGroups": [
+    {
+      "id": "30000001",
+      "localizations": [],
+      "name": "Party Slay PRO",
+      "subscriptions": [
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "2.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "2001",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Hardcore, 18+ and deck mixing",
+              "displayName": "PRO Weekly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.lisaapps.partyslay.pro.week",
+          "recurringSubscriptionPeriod": "P1W",
+          "referenceName": "Week",
+          "subscriptionGroupID": "30000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "6.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "2002",
+          "introductoryOffer": null,
+          "localizations": [
+            {
+              "description": "Hardcore, 18+ and deck mixing",
+              "displayName": "PRO Monthly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.lisaapps.partyslay.pro.month",
+          "recurringSubscriptionPeriod": "P1M",
+          "referenceName": "Month",
+          "subscriptionGroupID": "30000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        },
+        {
+          "adHocOffers": [],
+          "codeOffers": [],
+          "displayPrice": "29.99",
+          "familyShareable": false,
+          "groupNumber": 1,
+          "internalID": "2003",
+          "introductoryOffer": {
+            "internalID": "2103",
+            "paymentMode": "free",
+            "subscriptionPeriod": "P3D"
+          },
+          "localizations": [
+            {
+              "description": "Hardcore, 18+ and deck mixing",
+              "displayName": "PRO Yearly",
+              "locale": "en_US"
+            }
+          ],
+          "productID": "com.lisaapps.partyslay.pro.year",
+          "recurringSubscriptionPeriod": "P1Y",
+          "referenceName": "Year",
+          "subscriptionGroupID": "30000001",
+          "type": "RecurringSubscription",
+          "winbackOffers": []
+        }
+      ]
+    }
+  ],
+  "version": {
+    "major": 3,
+    "minor": 0
+  }
+}

@@ -1,0 +1,121 @@
+# Party Slay (scheme Party) and Cubey (scheme Sugar): Codemagic → App Store Connect.
+#
+# Two workflows, started by hand in Codemagic (Start new build → pick the workflow), so a push never
+# uploads both apps by accident. Native Xcode project: no npm, no CocoaPods.
+#
+# One-time setup in the Codemagic UI (never in this file, never in git):
+#   1. Environment variables: the same group as Pinodi, `pinodi_signing` (same Apple team, same team API key):
+#        APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_PRIVATE_KEY
+#   2. Code signing identities:
+#        - iOS certificates: the same Apple Distribution .p12 as Pinodi (one certificate signs every app).
+#        - iOS provisioning profiles: «Party Slay App Store» and «Cubey App Store».
+#   3. The app records exist in App Store Connect (Apple IDs below) with the subscription group PRO:
+#      <bundle id>.pro.week / .pro.month / .pro.year. Needed before App Review, not for the build.
+#
+# Build number = latest build in App Store Connect + 1 (first build = 1), so a rerun never collides.
+
+definitions:
+  scripts:
+    - &check_release
+      name: Check the release settings
+      # Fail early instead of uploading a build App Review would reject.
+      script: |
+        set -e
+        if grep -q '"com.example.' "$XCODE_PROJECT/project.pbxproj"; then
+          echo "The project still has a com.example placeholder bundle id"; exit 1
+        fi
+        [ -n "$(/usr/libexec/PlistBuddy -c 'Print :PublicPrivacyURL' "$INFO_PLIST")" ] || { echo "PublicPrivacyURL is empty in $INFO_PLIST"; exit 1; }
+        /usr/libexec/PlistBuddy -c 'Print :NSPrivacyAccessedAPITypes' "$PRIVACY_MANIFEST" >/dev/null
+        plutil -lint "$INFO_PLIST" "$PRIVACY_MANIFEST"
+    - &set_version
+      name: Set version and build number
+      script: |
+        set -e
+        if [ "$MANUAL_BUILD_NUMBER" = "auto" ]; then
+          LATEST=$(app-store-connect get-latest-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0)
+          case "$LATEST" in ''|*[!0-9]*) LATEST=0 ;; esac
+          NEW_BUILD=$((LATEST + 1))
+        else
+          NEW_BUILD="$MANUAL_BUILD_NUMBER"
+        fi
+        echo "Version $APP_VERSION, build $NEW_BUILD"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEW_BUILD" "$INFO_PLIST"
+        /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$INFO_PLIST"
+        [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")" = "$NEW_BUILD" ] || { echo "Build number did not stick"; exit 1; }
+  artifacts: &artifacts
+    - build/ios/ipa/*.ipa
+    - /tmp/xcodebuild_logs/*.log
+  publishing: &publishing
+    app_store_connect:
+      api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+      key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+      issuer_id: $APP_STORE_CONNECT_ISSUER_ID
+      submit_to_testflight: false
+      submit_to_app_store: false
+
+workflows:
+  party-testflight:
+    name: Party Slay iOS
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.lisaapps.partyslay
+      groups:
+        - pinodi_signing
+      # Pinned, never `latest`: the iOS 27.1 SDK has the iPhone Duo APIs the app uses
+      # (UIView.reservedRegions) and gives the app the full screen on iPhone Duo.
+      xcode: 27.1
+      vars:
+        XCODE_PROJECT: "PocketApps.xcodeproj"
+        XCODE_SCHEME: "Party"
+        INFO_PLIST: "Party/Info.plist"
+        PRIVACY_MANIFEST: "Party/PrivacyInfo.xcprivacy"
+        APP_STORE_APPLE_ID: 6842277328
+        # "auto" = latest build in App Store Connect + 1. Put a plain number here to force one.
+        MANUAL_BUILD_NUMBER: "auto"
+        # The version buyers see in the App Store.
+        APP_VERSION: "1.0.0"
+    scripts:
+      - *check_release
+      - *set_version
+      - name: Set up code signing on the Xcode project
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Build the ipa
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
+    artifacts: *artifacts
+    publishing: *publishing
+
+  cubey-testflight:
+    name: Cubey iOS
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.lisaapps.cubey
+      groups:
+        - pinodi_signing
+      # Pinned, never `latest`: the iOS 27.1 SDK has the iPhone Duo APIs the app uses
+      # (UIView.reservedRegions) and gives the app the full screen on iPhone Duo.
+      xcode: 27.1
+      vars:
+        XCODE_PROJECT: "PocketApps.xcodeproj"
+        XCODE_SCHEME: "Sugar"
+        INFO_PLIST: "Sugar/Info.plist"
+        PRIVACY_MANIFEST: "Sugar/PrivacyInfo.xcprivacy"
+        APP_STORE_APPLE_ID: 6842277798
+        # "auto" = latest build in App Store Connect + 1. Put a plain number here to force one.
+        MANUAL_BUILD_NUMBER: "auto"
+        # The version buyers see in the App Store.
+        APP_VERSION: "1.0.0"
+    scripts:
+      - *check_release
+      - *set_version
+      - name: Set up code signing on the Xcode project
+        script: xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Build the ipa
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
+    artifacts: *artifacts
+    publishing: *publishing

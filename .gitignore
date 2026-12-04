@@ -1,0 +1,10 @@
+# Never in git: signing keys and passwords live only in the Codemagic UI.
+*.p8
+*.p12
+*.pem
+*.mobileprovision
+credentials.json
+.DS_Store
+xcuserdata/
+build/
+DerivedData/
