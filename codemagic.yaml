@@ -42,6 +42,15 @@ definitions:
         /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEW_BUILD" "$INFO_PLIST"
         /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $APP_VERSION" "$INFO_PLIST"
         [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_PLIST")" = "$NEW_BUILD" ] || { echo "Build number did not stick"; exit 1; }
+    - &check_icon
+      name: Check the app icon is inside the build
+      # Apple rejects the upload without a compiled icon (CFBundleIconName); stop here with a clear message.
+      script: |
+        set -e
+        TMP=$(mktemp -d); unzip -q build/ios/ipa/*.ipa -d "$TMP"
+        APP=$(ls -d "$TMP"/Payload/*.app)
+        /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$APP/Info.plist" || { echo "The app icon was not compiled into the build"; exit 1; }
+        test -f "$APP/Assets.car" || { echo "Assets.car is missing from the build"; exit 1; }
   artifacts: &artifacts
     - build/ios/ipa/*.ipa
     - /tmp/xcodebuild_logs/*.log
@@ -84,6 +93,7 @@ workflows:
         script: xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Build the ipa
         script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
+      - *check_icon
     artifacts: *artifacts
     publishing: *publishing
 
@@ -117,5 +127,6 @@ workflows:
         script: xcode-project use-profiles --project "$XCODE_PROJECT"
       - name: Build the ipa
         script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME" --config Release
+      - *check_icon
     artifacts: *artifacts
     publishing: *publishing
