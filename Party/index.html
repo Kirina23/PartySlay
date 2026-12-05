@@ -383,7 +383,9 @@ button,a,label,summary,.cover,.paper,[data-do],[data-pref]{touch-action:manipula
 #app .deck-status.is-pro,#app .deck-status.is-new{background:#e6f553;color:#1b171c}
 #app .cover .age{font-size:12px;padding:3px 7px;border-width:1.6px}
 #app .covers .cover .foot{min-height:32px}
-.nfplay{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px 0 13px;border-radius:99px;background:#1b171c;color:#fff6e8;font:800 13px/1 system-ui;letter-spacing:0}
+.nfplay{display:inline-flex;align-items:center;gap:6px;min-height:32px;max-width:100%;padding:0 11px 0 13px;border-radius:99px;background:#1b171c;color:#fff6e8;font:800 13px/1 system-ui;letter-spacing:0;white-space:nowrap}
+.nfplay>span{min-width:0;overflow:hidden;text-overflow:ellipsis}.nfplay svg{flex:none}
+#app .cover:not(.smallgrid .cover)>.foot{grid-column:1/-1;position:relative;z-index:1}
 .nfplay svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.4}.nfgo svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:2.2}
 .nffootl{display:flex;align-items:center;gap:6px;min-width:0}
 .nffootl small{font-size:12px;font-weight:700;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -608,7 +610,7 @@ function progressLabel(id){
  const r=savedRound(id);
  if(!r || r.pos===0)return '';
  if(r.pos===r.order.length)return 'Сыграть снова';
- return 'Продолжить с '+(r.pos+1)+'-й';
+ return 'Продолжить с '+(r.pos+1);
 }
 function sceneClass(packId, index) {
     const deck = packId.startsWith('mix.') || personal.some(d=>d.id===packId) || ['mine','mix','favorites'].includes(packId) ? 'friends' : packId;
@@ -635,7 +637,7 @@ function favoriteCover(){
 }
 function catalog() {
     page = 'decks';
-    show('<div class="mast"><h1 class="game-title">Я никогда<span>не…</span></h1><button class="upgradeChip" type="button" data-do="upgrade" aria-label="Upgrade to PRO">UPGRADE <span aria-hidden="true">›</span></button></div>' +
+    show('<div class="mast"><h1 class="game-title">Я никогда<span>не…</span></h1><button class="upgradeChip" type="button" data-do="upgrade" aria-label="Открыть PRO">PRO <span aria-hidden="true">›</span></button></div>' +
         '<div class="covers">' + packs.slice(0,2).map(p => cover(p)).join('') + '</div>' +
         '<h2 class="subheading">Ещё колоды</h2><div class="smallgrid">' +
         packs.slice(2).map(p => cover(p,true)).join('') + '</div>', navigation, page);
@@ -1223,7 +1225,7 @@ function favoriteCover(){
 }
 function catalog() {
     page = 'decks';
-    show('<div class="mast"><h1 class="game-title">'+(dict?esc(packs[0].cards[0].text.split('…')[0])+'…':'Never Have<span>I Ever…</span>')+'</h1><button class="upgradeChip" type="button" data-do="upgrade" aria-label="Upgrade to PRO">UPGRADE <span aria-hidden="true">›</span></button></div>' +
+    show('<div class="mast"><h1 class="game-title">'+(dict?esc(packs[0].cards[0].text.split('…')[0])+'…':'Never Have<span>I Ever…</span>')+'</h1><button class="upgradeChip" type="button" data-do="upgrade" aria-label="PRO">PRO <span aria-hidden="true">›</span></button></div>' +
         '<div class="covers">' + packs.slice(0,2).map(p => cover(p)).join('') + '</div>' +
         '<h2 class="subheading">More decks</h2><div class="smallgrid">' +
         packs.slice(2).map(p => cover(p,true)).join('') + '</div>', navigation, page);
@@ -1982,23 +1984,7 @@ if(APP==='party'){
    slide.finished.then(finish,finish);setTimeout(finish,340);
   },{capture:true});
  }
- /* Language: the iOS list sheet on a phone. */
- if(hosts&&hosts.appHost&&typeof window.languagePanel==='function'){
-  window.languagePanel=function(){
-   try{
-    const items=[{id:'system',title:rc(0)}].concat(langs.map((v,i)=>({id:v,title:langNames[i]})));
-    hosts.appHost.postMessage({action:'choose',title:en?T('Language'):'Язык',items:JSON.stringify(items),selected:savedLang?language:'system',lang:document.documentElement.lang,close:L('Close','Закрыть')});
-   }catch(e){}
-  };
-  window.nativeChoice=id=>{
-   if(!id)return;
-   if(id==='system'){try{localStorage.removeItem(langKey)}catch(e){}const u=new URL(location.href);u.searchParams.delete('lang');location.replace(u);return}
-   if(!langs.includes(id))return;
-   try{save('party-card-language',id);localStorage.setItem(langKey,id)}catch(e){}
-   const u=new URL(location.href);u.searchParams.set('lang',id);location.replace(u);
-  };
-  const lb=document.getElementById('langBtn');if(lb)lb.onclick=()=>window.languagePanel();
- }
+ /* Language: the app's own sheet (the iOS list sheet showed a see-through first frame). */
  /* Deck covers: a clear call to play (or a lock for PRO) where the card count used to be. */
  const ARROW='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-6 6 6-6 6"/></svg>';
  const LOCK='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -2014,7 +2000,7 @@ if(APP==='party'){
    const adultName=c.dataset.id==='adult';
    if(adultName)c.querySelectorAll('.age').forEach(a=>a.remove());
    if(!c.closest('.smallgrid')){
-    foot.innerHTML='<span class="nfplay">'+esc(progress||playWord())+ARROW+'</span>';
+    foot.innerHTML='<span class="nfplay"><span>'+esc(progress||playWord())+'</span>'+ARROW+'</span>';
    }else{
     const top=c.querySelector('.cover-top');
     const line=document.createElement('span');line.className='nfbadges';

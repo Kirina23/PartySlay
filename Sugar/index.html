@@ -4412,14 +4412,7 @@ panel.addEventListener('click',e=>{
 /* The reminder goes out at the chosen time: the native side keeps it and plans the next days with it. */
 function sendTime(){if(!host)return;const [h,m]=state.remind.split(':');try{host.postMessage({action:'remind-time',hour:h,minute:m})}catch(e){}}
 sendTime();
-/* Language: the iOS list sheet when the app runs on a phone. */
-if(host){
- window.languagePanel=function(){
-  const items=Object.keys(LANG_NAMES).map(k=>({id:k,title:LANG_NAMES[k]}));
-  host.postMessage({action:'choose',title:t('language'),items:JSON.stringify(items),selected:LANG,lang:LANG,close:t('close')});
- };
- window.nativeChoice=id=>{if(!id||id===LANG)return;try{localStorage.setItem(langKey,id)}catch(e){}const u=new URL(location.href);u.searchParams.set('lang',id);location.replace(u)};
-}
+/* Language: the app's own sheet (the iOS list sheet showed a see-through first frame). */
 /* SOS is always at hand: a round button above the tab bar on every tab except the counter, which has the big one. */
 const fab=document.createElement('button');fab.type='button';fab.id='nfSosFab';fab.textContent='SOS';fab.setAttribute('aria-label',t('sos'));fab.hidden=true;
 fab.onclick=()=>X.sos();document.getElementById('app').append(fab);
