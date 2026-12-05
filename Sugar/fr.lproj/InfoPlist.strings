@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "Cubey";
+"NSFaceIDUsageDescription" = "Cubey utilise Face ID pour verrouiller ton journal.";

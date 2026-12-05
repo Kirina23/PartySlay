@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "Кубик";
+"NSFaceIDUsageDescription" = "Кубик использует Face ID, чтобы закрыть твой дневник.";

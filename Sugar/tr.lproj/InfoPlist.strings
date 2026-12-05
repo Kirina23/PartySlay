@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "Cubey";
+"NSFaceIDUsageDescription" = "Cubey günlüğünü kilitlemek için Face ID kullanır.";

@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "Cubey";
+"NSFaceIDUsageDescription" = "Cubey nutzt Face ID, um dein Tagebuch zu sperren.";

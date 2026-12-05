@@ -15,7 +15,7 @@ Choose a start date. Check in with a face in the morning and again in the evenin
 
 Had something sweet? Log it, or start the counter again. Your journal stays with you either way.
 
-When you feel like making dessert, try banana cottage cheese cream, pear with tahini, or strawberries with basil. Each recipe includes ingredients and steps. Save favorites and mark what you’ve made.
+When you feel like dessert, pick from 100+ quick recipes without added sugar, from banana cottage cheese cream to pear with tahini, or add your own. Each recipe includes ingredients and steps. Save favorites and mark what you’ve made.
 
 Keep your own reason for cutting back, browse short habit tips and use the tracker offline. English and Russian are included.
 
@@ -31,7 +31,7 @@ Keep your own reason for cutting back, browse short habit tips and use the track
 
 Если сегодня хотелось сладкого, запиши пару слов. Если съела десерт, можно просто отметить его или начать отсчёт заново. Прошлые записи доступны в обоих случаях.
 
-В идеях есть творожно-банановый крем со сметаной, груша с тахини и клубника с базиликом. У каждого рецепта есть ингредиенты и шаги. Любимый можно сохранить, приготовленный отметить.
+В идеях больше 100 быстрых рецептов без добавленного сахара, от творожно-бананового крема до груши с тахини, и можно добавить свой. У каждого рецепта есть ингредиенты и шаги. Любимый можно сохранить, приготовленный отметить.
 
 Запиши личную причину, зачем тебе эта привычка. Приложение работает офлайн на русском и английском.
 

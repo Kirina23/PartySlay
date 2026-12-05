@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "Cubey";
+"NSFaceIDUsageDescription" = "Cubey używa Face ID, aby zablokować twój dziennik.";

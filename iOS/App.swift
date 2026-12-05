@@ -3,6 +3,7 @@ import WebKit
 import StoreKit
 import UIKit
 import UserNotifications
+import LocalAuthentication
 
 @main
 struct PocketApp: App {
@@ -10,6 +11,8 @@ struct PocketApp: App {
         WindowGroup {
             AppScreen()
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
+                // PageContainer moves the page above the keyboard itself; SwiftUI must not shrink it a second time.
+                .ignoresSafeArea(.keyboard)
                 // The page's own colour behind everything, including the strip iPhone Duo keeps for its camera.
                 .background(Color("LaunchBackground").ignoresSafeArea())
         }
@@ -29,10 +32,25 @@ struct AppScreen: UIViewRepresentable {
            let data = try? JSONEncoder().encode(address), let literal = String(data: data, encoding: .utf8) {
             configuration.userContentController.addUserScript(WKUserScript(source: "window.publicPrivacyURL = " + literal, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        // Settings shows the real version and build, e.g. "1.0.0 (2)".
+        let info = Bundle.main.infoDictionary
+        if let data = try? JSONEncoder().encode(Host.versionLabel(short: info?["CFBundleShortVersionString"] as? String, build: info?["CFBundleVersion"] as? String)),
+           let literal = String(data: data, encoding: .utf8) {
+            configuration.userContentController.addUserScript(WKUserScript(source: "window.appVersion = " + literal, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+        // The savings counter shows money in the currency of the person's region.
+        if let code = Locale.current.currency?.identifier, let data = try? JSONEncoder().encode(code), let literal = String(data: data, encoding: .utf8) {
+            configuration.userContentController.addUserScript(WKUserScript(source: "window.appCurrency = " + literal, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
         configuration.userContentController.add(context.coordinator, name: "appHost")
+        configuration.userContentController.add(context.coordinator.haptics, name: "haptic")
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
+        // An app screen, not a document: no rubber band of the whole page. Lists keep their own bounce inside the page.
+        web.scrollView.bounces = false
+        web.scrollView.alwaysBounceVertical = false
+        web.scrollView.alwaysBounceHorizontal = false
         web.scrollView.contentInsetAdjustmentBehavior = .never
         // An app, not a web page: no link previews on a long press, and no white flash before the page paints.
         web.allowsLinkPreview = false
@@ -51,6 +69,7 @@ struct AppScreen: UIViewRepresentable {
         coordinator.listener?.cancel()
         coordinator.promotions?.cancel()
         container.page.configuration.userContentController.removeScriptMessageHandler(forName: "appHost")
+        container.page.configuration.userContentController.removeScriptMessageHandler(forName: "haptic")
     }
 }
 
@@ -60,22 +79,55 @@ struct AppScreen: UIViewRepresentable {
 /// which the page already keeps clear of. Apple: UIView.reservedRegions(kind:options:), read in updateConstraints().
 final class PageContainer: UIView {
     let page: WKWebView
+    /// top, left, bottom (at most this far down), right.
     private var edges: [NSLayoutConstraint] = []
+    /// Pulls the bottom edge down to its place whenever the keyboard is not in the way.
+    private var bottomFit: NSLayoutConstraint!
+    private var pinned: NSKeyValueObservation?
     private var lastSize: CGSize = .zero
+    /// Under the page only until it has drawn its own launch picture.
+    private(set) var launchLogo: UIImageView?
+
+    func dropLaunchLogo() {
+        launchLogo?.removeFromSuperview()
+        launchLogo = nil
+    }
 
     init(page: WKWebView) {
         self.page = page
         super.init(frame: .zero)
         backgroundColor = UIColor(named: "LaunchBackground")
+        // The launch screen's tile stays in place until the page paints the same tile over it,
+        // so opening the app is one continuous picture instead of a blink.
+        if let tile = UIImage(named: "LaunchLogo") {
+            let logo = UIImageView(image: tile)
+            logo.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(logo)
+            NSLayoutConstraint.activate([logo.centerXAnchor.constraint(equalTo: centerXAnchor), logo.centerYAnchor.constraint(equalTo: centerYAnchor)])
+            launchLogo = logo
+        }
         page.translatesAutoresizingMaskIntoConstraints = false
         addSubview(page)
         edges = [
             page.topAnchor.constraint(equalTo: topAnchor),
             page.leftAnchor.constraint(equalTo: leftAnchor),
-            bottomAnchor.constraint(equalTo: page.bottomAnchor),
+            bottomAnchor.constraint(greaterThanOrEqualTo: page.bottomAnchor),
             rightAnchor.constraint(equalTo: page.rightAnchor),
         ]
-        NSLayoutConstraint.activate(edges)
+        bottomFit = bottomAnchor.constraint(equalTo: page.bottomAnchor)
+        bottomFit.priority = .defaultHigh
+        // The keyboard shortens the page instead of covering it, like a native screen: a sheet with a text field
+        // rises above the keyboard and its buttons stay where the finger expects them.
+        keyboardLayoutGuide.usesBottomSafeArea = false
+        let aboveKeyboard = keyboardLayoutGuide.topAnchor.constraint(greaterThanOrEqualTo: page.bottomAnchor)
+        NSLayoutConstraint.activate(edges + [bottomFit, aboveKeyboard])
+        // The page scrolls inside its own containers. The outer web scroll view never moves, so a focused field
+        // or the keyboard cannot shift the whole screen under the status bar.
+        pinned = page.scrollView.observe(\.contentOffset, options: [.new]) { scroll, _ in
+            MainActor.assumeIsolated {
+                if scroll.contentOffset != .zero { scroll.contentOffset = .zero }
+            }
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -105,6 +157,7 @@ final class PageContainer: UIView {
         edges[0].constant = clear.top
         edges[1].constant = clear.left
         edges[2].constant = clear.bottom
+        bottomFit.constant = clear.bottom
         edges[3].constant = clear.right
         super.updateConstraints()
     }
@@ -151,10 +204,93 @@ final class PageContainer: UIView {
     }
 }
 
+/// Haptics for the page: window.webkit.messageHandlers.haptic.postMessage("selection").
+/// The generators are kept and prepared ahead, so the tap is felt with the touch and not a beat later.
+@MainActor
+final class HapticBridge: NSObject, WKScriptMessageHandler {
+    enum Feel: Equatable {
+        case selection
+        case impact(UIImpactFeedbackGenerator.FeedbackStyle, CGFloat)
+        case notification(UINotificationFeedbackGenerator.FeedbackType)
+        case prepare
+        case none
+    }
+
+    /// The page's word for a moment, turned into what the hand feels. Pure, so it is checked without a device.
+    nonisolated static func feel(for kind: String) -> Feel {
+        switch kind {
+        case "selection", "tab", "tick": return .selection
+        case "light", "tap", "button": return .impact(.light, 0.8)
+        case "swipe": return .impact(.medium, 0.6)
+        case "like", "medium": return .impact(.medium, 0.8)
+        case "soft": return .impact(.soft, 0.9)
+        case "rigid": return .impact(.rigid, 0.7)
+        case "success": return .notification(.success)
+        case "warning": return .notification(.warning)
+        case "error": return .notification(.error)
+        case "prepare": return .prepare
+        default: return .none
+        }
+    }
+
+    /// Two taps closer than this are felt as one: a burst of messages never turns into a buzz.
+    nonisolated static func tooSoon(last: TimeInterval, now: TimeInterval) -> Bool { now - last < 0.04 }
+
+    private let selection = UISelectionFeedbackGenerator()
+    private let light = UIImpactFeedbackGenerator(style: .light)
+    private let medium = UIImpactFeedbackGenerator(style: .medium)
+    private let soft = UIImpactFeedbackGenerator(style: .soft)
+    private let rigid = UIImpactFeedbackGenerator(style: .rigid)
+    private let notice = UINotificationFeedbackGenerator()
+    private var last: TimeInterval = 0
+
+    override init() {
+        super.init()
+        selection.prepare()
+        light.prepare()
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true else { return }
+        let kind = (message.body as? String) ?? ((message.body as? [String: Any])?["kind"] as? String) ?? ""
+        play(kind)
+    }
+
+    func play(_ kind: String) {
+        let feel = HapticBridge.feel(for: kind)
+        if feel == .prepare {
+            selection.prepare(); light.prepare(); medium.prepare()
+            return
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard feel != .none, !HapticBridge.tooSoon(last: last, now: now) else { return }
+        last = now
+        switch feel {
+        case .selection:
+            selection.selectionChanged(); selection.prepare()
+        case .impact(let style, let intensity):
+            let generator = style == .medium ? medium : style == .soft ? soft : style == .rigid ? rigid : light
+            generator.impactOccurred(intensity: intensity); generator.prepare()
+        case .notification(let type):
+            notice.notificationOccurred(type); notice.prepare()
+        case .prepare, .none:
+            break
+        }
+    }
+}
+
 @MainActor
 final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, UNUserNotificationCenterDelegate {
     weak var web: WKWebView?
+    let haptics = HapticBridge()
     var listener: Task<Void, Never>?
+
+    /// "1.0.0 (2)" for Settings; the page falls back to its own text when a part is missing.
+    nonisolated static func versionLabel(short: String?, build: String?) -> String {
+        let version = (short?.isEmpty == false ? short : nil) ?? "1.0.0"
+        guard let build, !build.isEmpty else { return version }
+        return version + " (" + build + ")"
+    }
     // Three auto-renewing subscriptions in one group: <bundle id>.pro.week / .pro.month / .pro.year.
     static let plans = ["week", "month", "year"]
     private var productIDs: [String] { Host.plans.map { (Bundle.main.bundleIdentifier ?? "") + ".pro." + $0 } }
@@ -203,6 +339,58 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
             }
         }
     }
+    /// Asks iOS once. A "Don't Allow" in the system prompt is respected: no jump to Settings.
+    /// Only when notifications were already turned off in Settings (iOS will not ask again) does the switch open Settings;
+    /// the choice is kept, so reminders start as soon as they are allowed there.
+    static func askForNotifications(_ center: UNUserNotificationCenter, defaults: UserDefaults, key: String) async {
+        if await center.notificationSettings().authorizationStatus == .denied {
+            defaults.set(true, forKey: key)
+            if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
+        } else {
+            let accepted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            defaults.set(accepted, forKey: key)
+        }
+    }
+
+    /// "HH:MM" from the page or from storage; anything else gives 21:00.
+    nonisolated static func reminderTime(_ text: String?) -> (hour: Int, minute: Int) {
+        let parts = (text ?? "").split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return (21, 0) }
+        return (parts[0], parts[1])
+    }
+
+    /// A system list sheet (language and similar choices): the page sends the items, gets back the chosen id, or "" when closed.
+    private func presentChoice(_ p: [String: String]) {
+        guard let web, let data = p["items"]?.data(using: .utf8),
+              let items = try? JSONDecoder().decode([ChoiceItem].self, from: data), !items.isEmpty else { return }
+        var top = web.window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        guard let top else { return }
+        weak var sheet: UIViewController?
+        let list = ChoiceSheet(title: p["title"] ?? "", items: items, selected: p["selected"] ?? "", closeLabel: p["close"] ?? "Close") { [weak self] id in
+            sheet?.dismiss(animated: true)
+            Task { try? await self?.web?.callAsyncJavaScript("window.nativeChoice?.(id)", arguments: ["id": id ?? ""], in: nil, contentWorld: .page) }
+        }
+        let controller = UIHostingController(rootView: list.environment(\.locale, Locale(identifier: p["lang"] ?? "en")))
+        controller.sheetPresentationController?.detents = [.medium(), .large()]
+        controller.sheetPresentationController?.prefersGrabberVisible = true
+        sheet = controller
+        top.present(controller, animated: true)
+    }
+
+    /// Face ID (or the passcode) before the journal opens. Without a passcode on the phone there is nothing to check, so it opens.
+    private func unlock(reason: String) {
+        Task {
+            let context = LAContext()
+            var problem: NSError?
+            var ok = true
+            if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) {
+                ok = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason.isEmpty ? "Unlock" : reason)) ?? false
+            }
+            try? await web?.callAsyncJavaScript("window.nativeUnlock?.(ok)", arguments: ["ok": ok], in: nil, contentWorld: .page)
+        }
+    }
+
     private var reminderTask: Task<Void, Never>?
     private func updateReminders(_ p: [String:String]) {
         reminderTask?.cancel()
@@ -212,9 +400,7 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
             let enabledKey = "party.reminders.enabled"
             let action = p["action"]
             if action == "enable-reminder" {
-                let accepted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-                defaults.set(accepted, forKey: enabledKey)
-                if !accepted, let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
+                await Host.askForNotifications(center, defaults: defaults, key: enabledKey)
             } else if action == "disable-reminder" { defaults.set(false, forKey: enabledKey) }
             let permission = await center.notificationSettings().authorizationStatus
             let enabled = defaults.bool(forKey: enabledKey) && [.authorized,.provisional,.ephemeral].contains(permission)
@@ -267,10 +453,9 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
             let center = UNUserNotificationCenter.current()
             let defaults = UserDefaults.standard
             let enabledKey = "cubey.daily.enabled"
+            let time = Host.reminderTime(defaults.string(forKey: "cubey.daily.time"))
             if p["action"] == "enable-daily" {
-                let accepted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
-                defaults.set(accepted, forKey: enabledKey)
-                if !accepted, let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
+                await Host.askForNotifications(center, defaults: defaults, key: enabledKey)
             } else if p["action"] == "disable-daily" { defaults.set(false, forKey: enabledKey) }
             let permission = await center.notificationSettings().authorizationStatus
             let enabled = defaults.bool(forKey: enabledKey) && [.authorized, .provisional, .ephemeral].contains(permission)
@@ -286,7 +471,7 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
             for offset in 0..<14 {
                 guard !Task.isCancelled else { return }
                 guard let day = cal.date(byAdding: .day, value: offset, to: now),
-                      let date = cal.date(bySettingHour: 21, minute: 0, second: 0, of: day) else { continue }
+                      let date = cal.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: day) else { continue }
                 if date <= now || (offset == 0 && p["done"] == "1") { continue }
                 let content = UNMutableNotificationContent()
                 content.title = p["title"] ?? ""
@@ -310,7 +495,14 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
         let result = try? await web.callAsyncJavaScript("return window.openReminderDeck?.(deck) === true", arguments:["deck":deck], in:nil, contentWorld:.page)
         if result as? Bool == true { pendingDeck=nil }
     }
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { Task { await openReminder() } }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        Task { await openReminder() }
+        // By now the page shows its own launch tile on an opaque background; the native one underneath can go.
+        Task { @MainActor [weak webView] in
+            try? await Task.sleep(for: .seconds(2))
+            (webView?.superview as? PageContainer)?.dropLaunchLogo()
+        }
+    }
     private func entitlement() async -> Bool {
         for await result in StoreKit.Transaction.currentEntitlements {
             if case .verified(let tx) = result, productIDs.contains(tx.productID), tx.revocationDate == nil { return true }
@@ -328,7 +520,10 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
                 let unit = offer.period.unit
                 freeDays = offer.period.value * (unit == .day ? 1 : unit == .week ? 7 : unit == .month ? 30 : unit == .year ? 365 : 0)
             }
-            list.append(["plan": plan, "price": product.displayPrice, "freeDays": freeDays])
+            var info: [String: Any] = ["plan": plan, "price": product.displayPrice, "freeDays": freeDays]
+            // The yearly plan also shows what it comes to per month, in the store's own currency format.
+            if plan == "year" { info["perMonth"] = (product.price / 12).formatted(product.priceFormatStyle) }
+            list.append(info)
         }
         return list
     }
@@ -344,11 +539,17 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
               let payload = message.body as? [String: String], let action = payload["action"] else { return }
         if ["sync-reminder","enable-reminder","disable-reminder"].contains(action) { updateReminders(payload);return }
         if ["sync-daily","enable-daily","disable-daily"].contains(action) { updateDaily(payload);return }
-        if action == "haptic" {
-            let feedback = UIImpactFeedbackGenerator(style: .light)
-            feedback.impactOccurred(intensity: payload["kind"] == "like" ? 0.7 : 0.45)
+        if action == "haptic" { haptics.play(payload["kind"] ?? "light"); return }
+        // The game screen holds still: only the card moves under the finger.
+        if action == "scroll" { web?.scrollView.isScrollEnabled = payload["enabled"] != "0"; return }
+        // Cubey's evening reminder at the time the person chose; the next plan of reminders uses it.
+        if action == "remind-time" {
+            let time = Host.reminderTime((payload["hour"] ?? "") + ":" + (payload["minute"] ?? ""))
+            UserDefaults.standard.set(String(format: "%02d:%02d", time.hour, time.minute), forKey: "cubey.daily.time")
             return
         }
+        if action == "choose" { presentChoice(payload); return }
+        if action == "unlock" { unlock(reason: payload["reason"] ?? ""); return }
         english = payload["lang"] != "ru"
         Task {
             guard !busy else { await reply(label("Please wait for the current request.", "Дождись завершения запроса."), code: "wait"); return }
@@ -424,5 +625,47 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if action.targetFrame == nil, action.navigationType == .linkActivated, let url = action.request.url, url.scheme == "https" { UIApplication.shared.open(url) }
         return nil
+    }
+}
+
+/// One row of a system choice list, sent by the page as JSON.
+struct ChoiceItem: Identifiable, Decodable {
+    let id: String
+    let title: String
+}
+
+/// The iOS list sheet the pages use for language and similar choices: a checkmark on the current one, a close button.
+struct ChoiceSheet: View {
+    let title: String
+    let items: [ChoiceItem]
+    let selected: String
+    let closeLabel: String
+    let pick: @MainActor (String?) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List(items) { item in
+                Button {
+                    pick(item.id)
+                } label: {
+                    HStack {
+                        Text(item.title).foregroundStyle(.primary)
+                        Spacer()
+                        if item.id == selected {
+                            Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { pick(nil) } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(Text(closeLabel))
+                }
+            }
+        }
     }
 }

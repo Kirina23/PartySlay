@@ -44,6 +44,8 @@
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Cubey uses Face ID to lock your journal.</string>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
@@ -51,7 +53,7 @@
 		<key>UIImageName</key>
 		<string>LaunchLogo</string>
 		<key>UIImageRespectsSafeAreaInsets</key>
-		<true/>
+		<false/>
 	</dict>
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>

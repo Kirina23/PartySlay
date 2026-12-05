@@ -39,6 +39,8 @@
 	<true/>
 	<key>PublicPrivacyURL</key>
 	<string>https://www.brauny.pro/privacy-partyslay.html</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Party Slay does not use Face ID.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
@@ -48,6 +50,10 @@
 	<dict>
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchLogo</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<false/>
 	</dict>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
