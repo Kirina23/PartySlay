@@ -4,6 +4,7 @@ import StoreKit
 import UIKit
 import UserNotifications
 import LocalAuthentication
+import CoreHaptics
 
 @main
 struct PocketApp: App {
@@ -242,6 +243,7 @@ final class HapticBridge: NSObject, WKScriptMessageHandler {
     private let soft = UIImpactFeedbackGenerator(style: .soft)
     private let rigid = UIImpactFeedbackGenerator(style: .rigid)
     private let notice = UINotificationFeedbackGenerator()
+    private let breath = BreathHaptics()
     private var last: TimeInterval = 0
 
     override init() {
@@ -257,6 +259,11 @@ final class HapticBridge: NSObject, WKScriptMessageHandler {
     }
 
     func play(_ kind: String) {
+        // The breathing exercise: "breath-in", "breath-out", "breath-stop".
+        if kind.hasPrefix("breath") {
+            breath.handle(kind)
+            return
+        }
         let feel = HapticBridge.feel(for: kind)
         if feel == .prepare {
             selection.prepare(); light.prepare(); medium.prepare()
@@ -276,6 +283,70 @@ final class HapticBridge: NSObject, WKScriptMessageHandler {
         case .prepare, .none:
             break
         }
+    }
+}
+
+/// The SOS breathing exercise: one soft, continuous vibration that swells while breathing in
+/// and fades away while breathing out, like a hand on the chest. Core Haptics, iPhone 8 and later.
+@MainActor
+final class BreathHaptics {
+    private var engine: CHHapticEngine?
+    private var player: CHHapticAdvancedPatternPlayer?
+
+    /// Intensity at the start and the end of a phase, and its length. Pure, so it is checked without a device.
+    nonisolated static func ramp(inhale: Bool) -> (from: Float, to: Float, seconds: Double) {
+        inhale ? (0.08, 0.6, 4) : (0.6, 0.03, 6)
+    }
+
+    func handle(_ kind: String) {
+        switch kind {
+        case "breath-in": play(inhale: true)
+        case "breath-out": play(inhale: false)
+        default: stop()
+        }
+    }
+
+    private func play(inhale: Bool) {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return }
+        do {
+            if engine == nil {
+                let made = try CHHapticEngine()
+                made.isAutoShutdownEnabled = true
+                engine = made
+            }
+            try engine?.start()
+            let ramp = BreathHaptics.ramp(inhale: inhale)
+            let swell = CHHapticEvent(
+                eventType: .hapticContinuous,
+                parameters: [
+                    CHHapticEventParameter(parameterID: .hapticIntensity, value: 1),
+                    CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.12),
+                ],
+                relativeTime: 0,
+                duration: ramp.seconds
+            )
+            let curve = CHHapticParameterCurve(
+                parameterID: .hapticIntensityControl,
+                controlPoints: [
+                    CHHapticParameterCurve.ControlPoint(relativeTime: 0, value: ramp.from),
+                    CHHapticParameterCurve.ControlPoint(relativeTime: ramp.seconds, value: ramp.to),
+                ],
+                relativeTime: 0
+            )
+            let pattern = try CHHapticPattern(events: [swell], parameterCurves: [curve])
+            try? player?.stop(atTime: CHHapticTimeImmediate)
+            player = try engine?.makeAdvancedPlayer(with: pattern)
+            try player?.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            // A stopped or reset engine is made again on the next phase.
+            player = nil
+            engine = nil
+        }
+    }
+
+    func stop() {
+        try? player?.stop(atTime: CHHapticTimeImmediate)
+        player = nil
     }
 }
 
