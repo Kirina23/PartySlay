@@ -11,9 +11,9 @@ Description:
 
 “Never have I ever missed a train because I couldn’t finish saying goodbye.” If someone at the table raises a hand, you’ve got your next story.
 
-Pick up one phone and choose one of six decks. Start with Friends or Classic, try Date Night for two, or turn to Hardcore for the confession you almost kept to yourself. The 18+ and Happy Hour decks are for adults.
+Pick up one phone and choose one of six decks. Start with Friends or Classic, try Date Night for two, or turn to Hardcore for the confession you almost kept to yourself. Wild & Bold is about trips, dares and spontaneous decisions. The 18+ deck is for adults.
 
-There are 700 built-in prompts in English and Russian. Each new round shuffles the deck. Read a card out loud, pass the phone, and swipe in either direction whenever you want to move on. You can skip any card.
+There are over 1,000 built-in prompts in 10 languages. Each new round shuffles the deck. Read a card out loud, hear the story behind it and pass the phone. Tap Dig Deeper for a follow-up question, or add your friends’ names to keep score and find out who is the Chief Adventurer. You can skip any card.
 
 Turn your own group’s inside jokes into a custom deck. Add, edit and replay your cards offline.
 
@@ -27,11 +27,23 @@ Turn your own group’s inside jokes into a custom deck. Add, edit and replay yo
 
 «Я никогда не пропускал поезд ради ещё одного кофе». Если за столом кто-то поднял руку, у вас уже есть история.
 
-Выбери одну из шести колод и передай телефон по кругу. «Для друзей» подойдёт для своей компании, «На свидании» для двоих. В «Хардкоре» собраны признания посмелее. В игре также есть «Классика», «18+» и «Алкотуса».
+Выбери одну из шести колод и передай телефон по кругу. «Для друзей» подойдёт для своей компании, «На свидании» для двоих. В «Хардкоре» собраны признания посмелее. В игре также есть «Классика», «18+» и «Авантюры» с историями о поездках, спорах и спонтанных решениях.
 
-Внутри 700 фразы на русском и английском. Перед новой партией колода перемешивается. Читай карточку вслух, слушай истории и листай в любую сторону. Любую тему можно пропустить.
+Внутри более 1000 фраз на 10 языках. Перед новой партией колода перемешивается. Читай карточку вслух и слушай истории. Кнопка «Копнуть глубже» подскажет вопрос, а счёт с именами друзей покажет, кто главный авантюрист. Любую тему можно пропустить.
 
 Для своих шуток есть «Мой набор». Добавляй фразы, редактируй их и играй офлайн на одном телефоне.
+
+## App Review Notes (1.0.0, сборка 4)
+
+Вставить в App Store Connect, раздел App Review Information, поле Notes:
+
+Party Slay is a conversation game for friends and couples. Players read a "Never have I ever…" card aloud, share the stories behind it and get to know each other better.
+
+Changes in build 4:
+- The previous sixth deck was removed. A new deck, Wild & Bold, covers travel, dares and spontaneous stories.
+- Pass & Play scoreboard (optional): before a round, add 2 to 8 names. Tap a name when a card is true for that player. After 20 cards, or with the Results button, the app shows the round results with titles and a Share button.
+- Dig Deeper: a button on every card asks a random follow-up question to start the story.
+- 1,001 cards in 10 languages.
 
 ## Конкуренты и позиционирование
 

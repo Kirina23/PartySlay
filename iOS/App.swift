@@ -449,6 +449,20 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
         top.present(controller, animated: true)
     }
 
+    /// The system share sheet for a short text (the game's round results).
+    private func presentShare(_ text: String) {
+        guard let web, !text.isEmpty else { return }
+        var top = web.window?.rootViewController
+        while let next = top?.presentedViewController { top = next }
+        guard let top else { return }
+        let controller = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            popover.sourceView = web
+            popover.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.maxY - 90, width: 1, height: 1)
+        }
+        top.present(controller, animated: true)
+    }
+
     /// Face ID (or the passcode) before the journal opens. Without a passcode on the phone there is nothing to check, so it opens.
     private func unlock(reason: String) {
         Task {
@@ -621,6 +635,7 @@ final class Host: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDe
         }
         if action == "choose" { presentChoice(payload); return }
         if action == "unlock" { unlock(reason: payload["reason"] ?? ""); return }
+        if action == "share" { presentShare(payload["text"] ?? ""); return }
         english = payload["lang"] != "ru"
         Task {
             guard !busy else { await reply(label("Please wait for the current request.", "Дождись завершения запроса."), code: "wait"); return }
